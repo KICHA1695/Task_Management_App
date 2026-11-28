@@ -1,7 +1,7 @@
 ﻿"""
-MySQL Database Connection & Table Verification Script
-Tests connectivity to MySQL, creates the database if missing,
-creates all SQLAlchemy tables (users, tasks), and verifies table schemas.
+SQLite Database Connection & Table Verification Script
+Tests SQLite engine connectivity, creates all SQLAlchemy tables (users, tasks),
+checks PRAGMA foreign keys, and verifies table schemas.
 """
 import os
 import sys
@@ -16,79 +16,60 @@ if hasattr(sys.stdout, "reconfigure"):
 
 load_dotenv()
 
-DB_USER = os.getenv("DB_USER", "root")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = int(os.getenv("DB_PORT", "3306"))
-DB_NAME = os.getenv("DB_NAME", "task_management")
+from app.config import settings
 
 def test_database_and_tables():
     print("=" * 60)
-    print(" TASK MANAGEMENT API - DATABASE & TABLE SETUP TEST")
+    print(" TASK MANAGEMENT API - SQLITE DATABASE & TABLE TEST")
     print("=" * 60)
-    print(f" Connecting to MySQL at: {DB_HOST}:{DB_PORT}")
-    print(f" MySQL User            : {DB_USER}")
-    print(f" Target Database       : {DB_NAME}")
+    print(f" Database URL: {settings.DATABASE_URL}")
     print("-" * 60)
 
-    # Step 1: Verify MySQL connection and auto-create DB if missing
-    try:
-        import pymysql
-        conn = pymysql.connect(
-            host=DB_HOST,
-            user=DB_USER,
-            password=DB_PASSWORD,
-            port=DB_PORT,
-            charset="utf8mb4",
-        )
-        with conn.cursor() as cursor:
-            cursor.execute(
-                f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}` "
-                f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-            )
-        conn.commit()
-        conn.close()
-        print(f" [OK] MySQL Server reached and database '{DB_NAME}' verified.")
-    except pymysql.err.OperationalError as e:
-        error_code, error_msg = e.args[0], e.args[1]
-        print(f" [FAIL] MySQL Connection Error (Code {error_code}):")
-        print(f"        {error_msg}")
-        return False
-    except Exception as e:
-        print(f" [FAIL] Unexpected error: {e}")
-        return False
-
-    # Step 2: Create all tables defined in models.py using SQLAlchemy metadata
     try:
         from app.database import engine, Base
-        import app.models  # Registers User and Task with Base.metadata
-        from sqlalchemy import inspect
+        import app.models  # Registers User and Task models with Base.metadata
+        from sqlalchemy import inspect, text
 
+        # Step 1: Test basic SQLite connection and PRAGMA foreign_keys
+        with engine.connect() as conn:
+            fk_status = conn.execute(text("PRAGMA foreign_keys;")).scalar()
+            print(f" [OK] SQLite Engine connected successfully.")
+            print(f" [OK] SQLite PRAGMA foreign_keys enabled: {fk_status == 1}")
+
+        # Step 2: Create all tables defined in models.py
         print(" [..] Creating database tables (users, tasks)...")
         Base.metadata.create_all(bind=engine)
         print(" [OK] Base.metadata.create_all() executed successfully.")
 
-        # Step 3: Inspect tables and columns using SQLAlchemy Inspector
+        # Step 3: Inspect tables and columns
         inspector = inspect(engine)
         table_names = inspector.get_table_names()
-        print(f" [OK] Discovered tables in '{DB_NAME}': {table_names}")
+        print(f" [OK] Discovered tables in SQLite DB: {table_names}")
 
         for table in ["users", "tasks"]:
             if table in table_names:
                 columns = [col["name"] for col in inspector.get_columns(table)]
                 print(f"      -> Table '{table}' columns: {', '.join(columns)}")
             else:
-                print(f" [FAIL] Expected table '{table}' not found in database!")
+                print(f" [FAIL] Expected table '{table}' not found in SQLite database!")
                 return False
 
+        # Step 4: Verify DB file exists on disk
+        db_file = "task_management.db"
+        if os.path.exists(db_file):
+            size_kb = os.path.getsize(db_file) / 1024
+            print(f" [OK] SQLite database file '{db_file}' exists ({size_kb:.2f} KB).")
+        else:
+            print(f" [WARNING] SQLite file '{db_file}' not found in current folder.")
+
         print("=" * 60)
-        print(" SUCCESS: Module 3 complete! Tables 'users' and 'tasks' are live in MySQL.")
-        print(" You are ready to move on to Module 4 (Pydantic Schemas)!")
+        print(" SUCCESS: SQLite Database & Tables are 100% operational!")
+        print(" Ready for local testing and Render deployment!")
         print("=" * 60)
         return True
 
     except Exception as e:
-        print(f" [FAIL] SQLAlchemy Table Creation Error: {e}")
+        print(f" [FAIL] SQLite Table Creation Error: {e}")
         print("=" * 60)
         return False
 

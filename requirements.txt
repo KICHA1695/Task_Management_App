@@ -2,10 +2,8 @@
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 
-# Database and ORM
+# Database and ORM (SQLite uses Python built-in sqlite3)
 SQLAlchemy>=2.0.38,<2.1.0
-PyMySQL>=1.1.0
-cryptography>=42.0.0
 
 # Validation and Configuration
 pydantic>=2.7.0
